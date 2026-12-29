@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     aws_region: str = "us-east-1"
     memory_table: str = "agent-memory"     # DynamoDB table with TTL on `expires_epoch` (AWS adapter only)
     retention_days: int = 30               # default retention for a memory item
-    delete_window_hours: float = 24.0      # PRD: deletion completes within 24 hours of the request
+    delete_window_hours: float = 24.0      # deletion completes within 24 hours of the request
 
 
 @lru_cache

@@ -25,8 +25,7 @@ app = FastAPI(
     title="Agent Memory Privacy and Lifecycle Service (ch40)",
     version="0.1.0",
     description="Stores agent memory only with recorded consent, expires each item at its retention date, deletes "
-                "a customer's items on request, lets the customer see what is stored, and logs every read and delete. "
-                "PRD: PRD-CH40-AGENT-MEMORY-PRIVACY-LIFECYCLE.",
+                "a customer's items on request, lets the customer see what is stored, and logs every read and delete.",
 )
 
 

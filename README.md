@@ -6,8 +6,6 @@ its tenant's KMS key alias. The customer can see their items, a privacy officer 
 items, a retention job expires items, and every read and delete is audited with a hashed customer reference.
 All customers and data are synthetic.
 
-PRD: [PRD-CH40-AGENT-MEMORY-PRIVACY-LIFECYCLE](../../../PRDs/PRD-CH40-AGENT-MEMORY-PRIVACY-LIFECYCLE.md)
-
 ## Architecture
 
 ```
@@ -52,6 +50,64 @@ Errors use `{"code", "message"}`: 401 `unauthenticated`, 403 `forbidden`, 404 `n
 | `memory.delete` | delete_any | delete a customer's items |
 | `retention.run` | retention | run the retention job |
 
+## Architecture and flow diagrams
+
+Short forms are below. Full versions are in `docs/`.
+
+```mermaid
+flowchart LR
+    Client["HTTP client"] --> API["app/main.py routes"]
+    Host["MCP host"] --> MCP["app/mcp_server.py tools"]
+    API --> Agent["app/agent.py MemoryAgent"]
+    MCP --> Agent
+    Agent --> Tools["app/tools.py consent and write rules"]
+    API --> Tools
+    Tools --> Store["app/store.py Store"]
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as app/main.py
+    participant A as MemoryAgent
+    participant S as Store
+    C->>API: POST /v1/conversations/turns
+    API->>A: turn(customer, message)
+    A->>S: consent check, then write granted facts
+    A-->>API: reply, stored, skipped
+    API-->>C: 200 TurnOut
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ExtractFacts
+    ExtractFacts --> CheckConsent: candidate fact
+    ExtractFacts --> Reply: no candidates
+    CheckConsent --> WriteMemory: consent granted
+    CheckConsent --> Skipped: no consent
+    WriteMemory --> CheckConsent: next fact
+    Skipped --> CheckConsent: next fact
+    WriteMemory --> Reply
+    Skipped --> Reply
+    Reply --> [*]
+```
+
+```mermaid
+sequenceDiagram
+    participant Host as MCP host
+    participant Srv as app/mcp_server.py
+    participant Tools as app/tools.py
+    Host->>Srv: memory.write (role, customer_id, message)
+    Srv->>Tools: authorize(role, write_memory)
+    Tools-->>Srv: allowed or PermissionError
+    Srv-->>Host: reply or tool error
+```
+
+- [Architecture](docs/architecture.md)
+- [Request flow](docs/request-flow.md)
+- [Agentic flow](docs/agentic-flow.md)
+- [MCP and agent invocations](docs/mcp-agent-invocations.md)
+
 ## Run with Docker Compose
 
 ```
@@ -62,7 +118,7 @@ curl -X POST -H 'X-Role: agent' -H 'X-Customer-Id: CUST-A1' -H 'Content-Type: ap
   -d '{"message":"I prefer email."}' http://localhost:19040/v1/conversations/turns
 ```
 
-Postgres (pgvector image; this PRD needs no vector columns) listens on port 25040. The demo database
+Postgres (pgvector image; no vector columns are needed) listens on port 25040. The demo database
 password in `docker-compose.yml` is local only.
 
 ## Tests
@@ -74,7 +130,7 @@ python -m pytest -q tests/unit --cov=app --cov-report=term
 Measured: **28 passed**. Line coverage of `app/`: **86%** overall; **89%** excluding `app/aws.py`
 (AWS adapter, excluded by convention; no unit tests).
 
-PRD acceptance criteria covered by tests:
+Acceptance criteria covered by tests:
 - no item is stored without consent (`test_no_item_is_stored_without_consent`, `test_turn_drops_fact_without_consent_and_says_so`)
 - expired items are gone within 24 hours of expiry (`test_expired_items_are_gone_within_24_hours_of_expiry`; the test runs the job 23 hours after expiry, so the job must run at least daily)
 - deletion removes all items for the customer, end to end (`test_deletion_removes_all_items_for_the_customer`, `test_customer_deletes_own_items_and_gets_window_result`)
@@ -93,7 +149,7 @@ Note: `within_window` is computed from the request and completion timestamps. Th
 ## Not exercised
 
 - `app/aws.py` (DynamoDB with TTL) is not called by tests or by the compose check.
-- AWS KMS: the per-tenant key is recorded as an alias only. Nothing calls KMS, so the PRD's "encryption uses a per-tenant KMS key (checked)" is not verified against AWS.
+- AWS KMS: the per-tenant key is recorded as an alias only. Nothing calls KMS, so the per-tenant KMS encryption check is not verified against AWS.
 - Amazon Cognito (customer identity; the header stands in for it), AWS Lambda (retention job), Amazon EventBridge Scheduler and AWS CloudTrail are not called in code.
 - The 24-hour expiry and deletion targets under real DynamoDB TTL timing and real schedules.
 - Load and concurrency (no test).

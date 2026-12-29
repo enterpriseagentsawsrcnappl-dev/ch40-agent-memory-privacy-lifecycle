@@ -1,4 +1,4 @@
-"""Memory agent: one conversation turn. Plain loop (no LangGraph; no approval gate in this PRD).
+"""Memory agent: one conversation turn. Plain loop (no LangGraph; no approval gate).
 
 Steps: extract candidate facts -> for each fact, check the consent for its scope -> write the memory
 (only if consent is granted) -> reply. A fact without consent is dropped and the trace says so.
